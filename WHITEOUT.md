@@ -48,14 +48,14 @@ We cut the original twelfth shot to hold the wide view longer. The replacement f
 
 ## 2. Motion guide
 
-Open the [Windows starter](README.md) in your coding assistant. Replace the last line with your shot list.
+Open the [C++ starter](README.md) in your coding assistant. Replace the last line with your shot list.
 
 ```text
-I have a Windows C++ camera guide installed in this folder. Read README.md, films/starter/film.cpp and engine/scene.hpp. Keep the renderer, build helper and starter unchanged.
+I have the C++ motion guide in this folder. Use python3 on macOS and Linux or py -3 on Windows. Read README.md, films/starter/film.cpp and engine/scene.hpp. Keep the renderer, build helper and starter unchanged.
 
-Use my brief below to build a new native 3D motion guide. Create a new film with python guide.py --new followed by a unique lowercase film name. Put the scene in that film folder. Use simple shapes for blocking. Make the camera, cut timing, scale and direction clear. Keep the silhouettes legible at a small size. Plan the cuts in whole frames. Give the body, head, and eyes separate motion when the action calls for it.
+Use my brief below to build a new native 3D motion guide. Create a new film with python3 guide.py --new followed by a unique lowercase film name. Put the scene in that film folder. Use simple shapes for blocking. Make the camera, cut timing, scale and direction clear. Keep the silhouettes legible at a small size. Plan the cuts in whole frames. Give the body, head, and eyes separate motion when the action calls for it.
 
-Run python guide.py followed by the film name. Check the actual encoded movie at the start, middle and end of each shot, and on both sides of each cut. Fix any issues and render again. Include the final MP4 path, cut list, code and an exact command to replay it. Report elapsed authoring time separately from the export timing in the render JSON. This is a local guide. Leave cloud generation for a separate request.
+Run python3 guide.py followed by the film name. Check the actual encoded movie at the start, middle and end of each shot, and on both sides of each cut. Fix any issues and render again. Include the final MP4 path, cut list, code and an exact command to replay it. Report elapsed authoring time separately from the export timing in the render JSON. This is a local guide. Leave cloud generation for a separate request.
 
 My brief goes here.
 ```

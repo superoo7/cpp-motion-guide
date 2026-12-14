@@ -1,5 +1,5 @@
-// Direct3D 11 motion-guide library. The original BREAKFALL render path is shared by all films.
 #define BUILD_GUIDE
+#ifdef _WIN32
 #define UNICODE
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
@@ -12,24 +12,25 @@
 #include <io.h>
 #include <fcntl.h>
 #include <intrin.h>
-#include <filesystem>
-#include <iomanip>
+#else
+#include <unistd.h>
+#endif
 #include <mutex>
 #include <condition_variable>
 #include <thread>
-#include <atomic>
 #include <stdexcept>
 #include <algorithm>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <vector>
-#include <chrono>
 #include "api.hpp"
 using namespace std;
+#ifdef _WIN32
 template<class T> using Ptr=Microsoft::WRL::ComPtr<T>;
 #define CHECK(H) do{auto checkHr=(H);if(FAILED(checkHr)){fprintf(stderr,"Direct3D error 0x%08X, line %d\n",unsigned(checkHr),__LINE__);throw runtime_error("See Direct3D failure above.");}}while(0)
-constexpr UINT W=1920,H=1080,Ring=4;
+#endif
+constexpr unsigned W=1920,H=1080,Ring=4;
 struct FramePacket {
     Constants constants{};
     vector<Triangle> data;
@@ -40,6 +41,7 @@ struct FramePacket {
         if(len)data.assign(triangles,triangles+len);else data.clear();
     }
 };
+#ifdef _WIN32
 struct Renderer{
     Ptr<ID3D11Device> gpu;
     Ptr<ID3D11DeviceContext> dx;
@@ -148,6 +150,10 @@ struct Renderer{
     }
 };
 
+#else
+#include "opengl.hpp"
+#endif
+
 // Tiny bounded queues. Scene sampling, graphics and writing to disk/FFmpeg overlap.
 // A blocked writer deliberately limits memory instead of dropping frames.
 struct Pipeline{
@@ -198,15 +204,20 @@ struct Pipeline{
                 if(!wait(encoded[j],false))break;
                 engine.read(j,frames[j]);publish(encoded[j],true);
             }
-        }catch(...){stop();}
+        }catch(const exception& e){fprintf(stderr,"Rendering failed: %s\n",e.what());stop();}
+        catch(...){stop();}
         for(auto& t:team)t.join();
         return exitNow?1:0;
     }
 };
 extern "C" GUIDE_LINK int renderGuide(int count,Sample makeFrame){
     try{
+#ifdef _WIN32
         if(count<1||!makeFrame||_isatty(_fileno(stdout)))throw runtime_error("Run via guide.py");
         if(_setmode(_fileno(stdout),_O_BINARY)==-1)throw runtime_error("Cannot open frame output");
+#else
+        if(count<1||!makeFrame||isatty(fileno(stdout)))throw runtime_error("Run via guide.py");
+#endif
         Pipeline stream;
         return stream.run(count,makeFrame);
     }catch(const exception& e){fprintf(stderr,"%s\n",e.what());return 3;}

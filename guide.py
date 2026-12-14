@@ -1,5 +1,5 @@
-"""Build or reuse the Windows GPU engine and render a C++ motion guide."""
-import argparse, hashlib, json, os, re, shutil, subprocess as sp, sys, tempfile, time
+"""Build or reuse the GPU engine and render a C++ motion guide."""
+import argparse, hashlib, json, os, platform, re, shutil, subprocess as sp, sys, tempfile, time
 from pathlib import Path
 root=Path(__file__).resolve().parent
 engine=root/'engine'
@@ -22,23 +22,60 @@ def namecheck(name):
     if not re.fullmatch('[a-z0-9][a-z0-9_-]{0,49}',name):
         raise ValueError('Choose a short lowercase name, e.g. crossing-02')
     return films/name
+def opengl_tools():
+    cxx=[os.environ.get('CXX','c++'),'-std=c++17','-O2','-pthread','-I',engine]
+    if sys.platform=='darwin':return cxx,['-framework','OpenGL']
+    if sys.platform!='linux':raise RuntimeError('Use Windows x64, macOS or Linux.')
+    headers=cache/'linux/usr/include'
+    if headers.is_dir():
+        return [*cxx,'-I',headers],['-l:libGL.so.1','-l:libEGL.so.1']
+    return cxx,['-lGL','-lEGL']
 def build(name):
     folder=namecheck(name)
-    if not (folder/'film.cpp').is_file():raise ValueError('Unknown film. Try python guide.py --list')
-    libkey=key([engine/f for f in ['api.hpp','compile.cmd','renderer.cpp','preview.hlsl']])
+    if not (folder/'film.cpp').is_file():raise ValueError('Unknown film. Try guide.py --list')
+    windows=os.name=='nt'
+    shader='preview.hlsl' if windows else 'preview.glsl'
+    inputs=[engine/'compile.cmd'] if windows else [root/'guide.py',engine/'gl_context.hpp',engine/'opengl.hpp']
+    libkey=key([engine/'api.hpp',engine/'renderer.cpp',engine/shader,*inputs])
     sources=[p for p in folder.rglob('*') if p.is_file() and p.suffix.lower() in ('.cpp','.h','.hpp','.inc','.inl')]
     filmkey=key([*sources,engine/'scene.hpp',engine/'film.hpp'])
-    home=cache/libkey[:16]
+    platform_cache=cache
+    if not windows:
+        cxx,libs=opengl_tools()
+        compiler=shutil.which(cxx[0])
+        if not compiler:raise RuntimeError(f'C++ compiler {cxx[0]} not found. Run python3 doctor.py.')
+        cxx[0]=str(Path(compiler).absolute())
+        toolkey=hashlib.sha256(os.fsencode(cxx[0])).hexdigest()[:12]
+        platform_cache=cache/(sys.platform+'-'+platform.machine())/toolkey
+    home=platform_cache/libkey[:16]
     home.mkdir(parents=True,exist_ok=True)
-    lib=home/'Guide.dll'
-    target=home/(name+'-'+filmkey[:16]+'.exe')
+    target=home/(name+'-'+filmkey[:16]+('.exe' if windows else ''))
+    if windows:
+        lib=home/'Guide.dll'
+        products=[lib,home/'Guide.lib']
+        compile_engine=[engine/'compile.cmd','engine']
+        compile_film=[engine/'compile.cmd','film',folder/'film.cpp',target.stem]
+    else:
+        mac=sys.platform=='darwin'
+        lib=home/('libGuide.dylib' if mac else 'libGuide.so')
+        products=[lib]
+        shared=['-dynamiclib','-install_name','@loader_path/'+lib.name] if mac else ['-shared','-fPIC']
+        search=[] if mac else ['-Wl,-rpath,$ORIGIN']
+        compile_engine=[*cxx,*shared,engine/'renderer.cpp',*libs,'-o',lib.name]
+        compile_film=[*cxx,folder/'film.cpp','-L',home,'-lGuide',*search,'-o',target.name]
     record={'engine_source':libkey,'film_source':filmkey,'engine_rebuilt':False,'film_rebuilt':False}
-    for kind,paths,args in [('engine',[lib,home/'Guide.lib',home/'preview.hlsl'],[]),('film',[target],[folder/'film.cpp',target.stem])]:
+    for kind,paths,args in [('engine',[*products,home/shader],compile_engine),('film',[target],compile_film)]:
         if not all(p.is_file() and p.stat().st_size for p in paths):
             print('Building',kind,flush=True)
             start=time.perf_counter()
-            sp.run([engine/'compile.cmd',kind,*args],cwd=home,check=True)
-            if kind=='engine':shutil.copyfile(engine/'preview.hlsl',home/'preview.hlsl')
+            if windows:
+                sp.run(args,cwd=home,check=True)
+                if kind=='engine':shutil.copyfile(engine/shader,home/shader)
+            else:
+                with tempfile.TemporaryDirectory(dir=home) as tmp:
+                    sp.run(args,cwd=tmp,check=True)
+                    if kind=='engine':shutil.copyfile(engine/shader,Path(tmp)/shader)
+                    for path in paths:(Path(tmp)/path.name).replace(path)
             record[kind+'_seconds']=round(time.perf_counter()-start,4)
             record[kind+'_rebuilt']=True
         else:print('Reusing',kind,flush=True)
@@ -76,7 +113,11 @@ def render(name,layer='guide',shot=None,start=None,count=None,nv=False,destinati
     dst.parent.mkdir(exist_ok=True,parents=True)
     args=[target,str(start),str(count),str(layers[layer]),'1' if layer=='clean' else '0']
     options=['-preset','p4','-tune','hq','-rc','constqp','-qp','14'] if nv else ['-preset','fast','-threads','8','-crf','14']
-    cmd=['ffmpeg','-v','error','-nostdin','-y','-f','rawvideo','-framerate',str(fps),'-pixel_format','rgb24','-video_size','1920x1080','-i','pipe:0','-vf','scale=out_color_matrix=bt709:flags=lanczos,format=yuv420p','-an','-c:v',encoder,*options,'-color_primaries','bt709','-colorspace','bt709','-color_trc','bt709','-movflags','+faststart']
+    cmd=['ffmpeg','-v','error','-nostdin','-y','-f','rawvideo','-framerate',str(fps),
+         '-pixel_format','rgb24','-video_size','1920x1080','-i','pipe:0',
+         '-vf','scale=out_color_matrix=bt709:flags=lanczos,format=yuv420p','-an','-c:v',encoder,*options,
+         '-color_primaries','bt709','-colorspace','bt709','-color_trc','bt709',
+         '-movie_timescale',str(fps),'-movflags','+faststart']
     with tempfile.TemporaryDirectory(prefix='render-',dir=dst.parent) as tmp:
         path=Path(tmp)/'output.mp4'
         begin=time.perf_counter()
@@ -116,7 +157,7 @@ def main():
     cli.add_argument('--shot',type=int,help='One shot, starting at 1')
     cli.add_argument('--start',type=int,help='First frame, starting at 0')
     cli.add_argument('--frames',type=int,dest='count')
-    cli.add_argument('--nv',action='store_true',help='Use the NVIDIA video encoder as well as the GPU renderer')
+    cli.add_argument('--nv',action='store_true',help='Encode H.264 with NVIDIA NVENC instead of libx264')
     cli.add_argument('--out',type=Path,dest='destination')
     a=cli.parse_args()
     if a.list:

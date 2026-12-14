@@ -25,12 +25,12 @@ For a 25-second movie at 24 fps, the rows must add up to **600 frames**. Give a 
 
 ## 2. Build the greybox
 
-Open the extracted folder in your coding assistant. Paste [the C++ prompt](PROMPT.txt) and your approved table. Start with the simplest shapes that tell you where to look.
+Open the project folder in your coding assistant. Paste [the C++ prompt](PROMPT.txt) and your approved table. Start with the simplest shapes that tell you where to look.
 
 - Watch the MP4 at normal speed with the sound off. Can you follow the action?
 - Check the first, middle and last frames of the important shots. Check both sides of cuts.
 - Change one thing at a time. For example, keep the framing and let the eye turn before the head. A separate red disc makes the direction easy to see.
-- For an isolated preview, run `python guide.py my-film --shot 4` with your film name and an existing shot number. Re-export the full guide once you like the change.
+- For an isolated preview, run `python3 guide.py my-film --shot 4` with your film name and an existing shot number. On Windows, use `py -3` in place of `python3`. Re-export the full guide once you like the change.
 
 ## 3. Create the look independently
 
