@@ -15,7 +15,9 @@ struct Triangle { Float3 a; unsigned color; Float3 b; unsigned group; Float3 c; 
 struct Constants { Float4 origin,forward,horizontal,vertical,sun,low,high; unsigned layer,shadow,pad[2]; };
 static_assert(sizeof(Triangle)==44 && sizeof(Constants)==128, "GPU buffer layout");
 using Sample = int (*)(int,Constants*,const Triangle**);
-#ifdef BUILD_GUIDE
+#if !defined(_WIN32)
+#define GUIDE_LINK
+#elif defined(BUILD_GUIDE)
 #define GUIDE_LINK __declspec(dllexport)
 #else
 #define GUIDE_LINK __declspec(dllimport)
